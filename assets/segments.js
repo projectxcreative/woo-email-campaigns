@@ -46,6 +46,10 @@
 				}).join('') + '</select>';
 			case 'coupon':
 				return '<input type="text" class="regular-text" data-f="value" value="' + esc(r.value || '') + '" placeholder="e.g. WELCOME10" aria-label="Coupon code">';
+			case 'emails':
+				var list = (r.value || []);
+				return '<br><textarea data-f="value" class="large-text code whm-emails" rows="6" placeholder="One email address per line (commas also work)" aria-label="Email addresses">' + esc(list.join('\n')) + '</textarea>' +
+					'<br><span class="whm-hint">' + list.length + ' ' + (list.length === 1 ? 'address' : 'addresses') + '. Only people already in Contacts who you\'re allowed to email are included.</span>';
 			case 'products':
 				var chosen = (r.value || []).map(function (id) {
 					return '<span class="whm-chip" data-id="' + id + '">' + esc(productNames[id] || ('#' + id)) + ' <button type="button" class="button-link whm-chip-x" aria-label="Remove">×</button></span>';
@@ -127,11 +131,17 @@
 			if (t === 'status') { r.value = 'subscribed'; }
 			if (t === 'products' || t === 'categories' || t === 'campaigns') { r.value = []; }
 			if (t === 'coupon') { r.value = ''; }
+			if (t === 'emails') { r.value = []; }
 			render();
 		});
 		$w.on('input change', '[data-f]', function () {
 			var r = def.rules[idx(this)], f = $(this).data('f');
 			if (this.multiple) { r[f] = $(this).val().map(Number); }
+			else if ($(this).hasClass('whm-emails')) {
+				r[f] = this.value.split(/[\s,;]+/).map(function (e) { return e.trim().toLowerCase(); }).filter(function (e) { return e.indexOf('@') > 0; });
+				r[f] = r[f].filter(function (e, i) { return r[f].indexOf(e) === i; });
+				$(this).siblings('.whm-hint').text(r[f].length + ' ' + (r[f].length === 1 ? 'address' : 'addresses') + '. Only people already in Contacts who you\'re allowed to email are included.');
+			}
 			else if (this.type === 'number') { r[f] = parseFloat(this.value) || 0; }
 			else { r[f] = this.value; }
 			refresh();

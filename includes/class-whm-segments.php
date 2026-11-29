@@ -83,6 +83,14 @@ class WHM_Segments {
 				'label' => 'Has not used coupon code…',
 				'input' => 'coupon',
 			),
+			'email_in_list'        => array(
+				'label' => 'Email address is on this list…',
+				'input' => 'emails',
+			),
+			'email_not_in_list'    => array(
+				'label' => 'Email address is not on this list…',
+				'input' => 'emails',
+			),
 			'joined_within'        => array(
 				'label' => 'Joined the list in the last…',
 				'input' => 'period',
@@ -131,6 +139,9 @@ class WHM_Segments {
 				case 'campaigns':
 					$rule['value'] = array_values( array_filter( array_map( 'absint', (array) ( $r['value'] ?? array() ) ) ) );
 					break;
+				case 'emails':
+					$rule['value'] = self::sanitize_emails( $r['value'] ?? array() );
+					break;
 				case 'status':
 					$rule['value'] = in_array( $r['value'] ?? '', WHM_Contacts::STATUSES, true ) ? $r['value'] : 'subscribed';
 					break;
@@ -138,6 +149,33 @@ class WHM_Segments {
 			$out['rules'][] = $rule;
 		}
 		return $out;
+	}
+
+	/**
+	 * A pasted list of email addresses (one per line, or separated by commas, semicolons or spaces)
+	 * becomes a clean, lower-case, de-duplicated array. Anything that isn't an address is dropped.
+	 */
+	public static function sanitize_emails( $value ) {
+		$parts = is_array( $value ) ? $value : preg_split( '/[\s,;]+/', (string) $value );
+		$out   = array();
+		foreach ( $parts as $p ) {
+			$e = strtolower( sanitize_email( trim( (string) $p, " \t\n\r\0\x0B<>\"'" ) ) );
+			if ( $e && is_email( $e ) ) {
+				$out[ $e ] = true;
+			}
+			if ( count( $out ) >= 10000 ) {
+				break;
+			}
+		}
+		return array_keys( $out );
+	}
+
+	private static function emails_in_sql( array $emails ) {
+		global $wpdb;
+		if ( ! $emails ) {
+			return "''";
+		}
+		return implode( ',', array_map( fn( $e ) => $wpdb->prepare( '%s', $e ), $emails ) );
 	}
 
 	private static function since( $value, $unit ) {
@@ -185,6 +223,10 @@ class WHM_Segments {
 				return 'c.email IN (' . WHM_Orders::emails_used_coupon_sql( $r['value'] ) . ')';
 			case 'not_used_coupon':
 				return 'c.email NOT IN (' . WHM_Orders::emails_used_coupon_sql( $r['value'] ) . ')';
+			case 'email_in_list':
+				return 'c.email IN (' . self::emails_in_sql( $r['value'] ) . ')';
+			case 'email_not_in_list':
+				return 'c.email NOT IN (' . self::emails_in_sql( $r['value'] ) . ')';
 			case 'joined_within':
 				return $wpdb->prepare( 'c.created_at >= %s', self::since( $r['value'], $r['unit'] ) );
 			case 'status_is':
@@ -322,6 +364,10 @@ class WHM_Segments {
 					break;
 				case 'coupon':
 					$label .= ' ' . strtoupper( $r['value'] );
+					break;
+				case 'emails':
+					$n      = count( $r['value'] );
+					$label .= ' (' . $n . ' ' . ( 1 === $n ? 'address' : 'addresses' ) . ')';
 					break;
 			}
 			$parts[] = $label;

@@ -9,8 +9,9 @@ defined( 'ABSPATH' ) || exit;
  *   confirmation email. The link is signed (HMAC) and lasts 7 days, so no pending list is kept.
  * - Spam: hidden honeypot field, a minimum fill time when JavaScript runs, and rate limits per IP
  *   and per address. No reCAPTCHA or third-party scripts.
- * - Works with cached pages: no nonce; the form posts to admin-post.php, by fetch() when
- *   JavaScript runs, or as a normal form post that redirects back.
+ * - Works with cached pages: no nonce; the form posts to the home page (?whm=signup), by fetch()
+ *   when JavaScript runs, or as a normal form post that redirects back. Not admin-post.php,
+ *   because some hosts' firewalls refuse logged-out POSTs to /wp-admin/.
  */
 class WHM_Signup {
 
@@ -23,8 +24,7 @@ class WHM_Signup {
 
 	public static function init() {
 		add_shortcode( 'shop_email_signup', array( __CLASS__, 'shortcode' ) );
-		add_action( 'admin_post_nopriv_' . self::ACTION, array( __CLASS__, 'submit' ) );
-		add_action( 'admin_post_' . self::ACTION, array( __CLASS__, 'submit' ) );
+		add_action( 'wp_loaded', array( __CLASS__, 'maybe_submit' ) );
 		add_action( 'template_redirect', array( __CLASS__, 'confirm' ), 1 );
 	}
 
@@ -53,10 +53,8 @@ class WHM_Signup {
 			$notice = self::message( sanitize_key( wp_unslash( $_GET['whm_signup'] ) ) ); // phpcs:ignore WordPress.Security.NonceVerification
 		}
 
-		$vars = '--whm-su-bg:' . esc_attr( $s['color_page'] ) . ';--whm-su-text:' . esc_attr( $s['color_text'] ) . ';--whm-su-heading:' . esc_attr( $s['color_heading'] ) . ';--whm-su-accent:' . esc_attr( $s['color_accent'] ) . ';--whm-su-muted:' . esc_attr( $s['color_muted'] ) . ';';
-
 		$html  = self::assets();
-		$html .= '<section class="whm-su" id="' . esc_attr( $id ) . '" style="' . $vars . '" aria-labelledby="' . esc_attr( $id ) . '-h">';
+		$html .= '<section class="whm-su" id="' . esc_attr( $id ) . '" aria-labelledby="' . esc_attr( $id ) . '-h">';
 		$html .= '<div class="whm-su__intro">';
 		if ( 'no' !== $atts['icon'] ) {
 			$html .= '<svg class="whm-su__icon" aria-hidden="true" width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="m22 7-10 6L2 7"/></svg>';
@@ -66,7 +64,7 @@ class WHM_Signup {
 		$html .= '</div></div>';
 
 		$html .= '<div class="whm-su__body">';
-		$html .= '<form class="whm-su__form" method="post" action="' . esc_url( admin_url( 'admin-post.php' ) ) . '"' . ( $notice ? ' hidden' : '' ) . ' novalidate>';
+		$html .= '<form class="whm-su__form" method="post" action="' . esc_url( add_query_arg( 'whm', 'signup', home_url( '/' ) ) ) . '"' . ( $notice ? ' hidden' : '' ) . ' novalidate>';
 		$html .= '<input type="hidden" name="action" value="' . self::ACTION . '">';
 		$html .= '<input type="hidden" name="source" value="' . esc_attr( sanitize_key( $atts['source'] ) ) . '">';
 		$html .= '<input type="hidden" name="page" value="' . esc_attr( self::current_url() ) . '">';
@@ -111,7 +109,10 @@ class WHM_Signup {
 		if ( self::$count > 1 ) {
 			return '';
 		}
-		$css = '.whm-su{box-sizing:border-box;background:var(--whm-su-bg);color:var(--whm-su-text);border-top:2px solid var(--whm-su-accent);border-bottom:1px solid rgba(0,0,0,.08);padding:26px 36px;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.25fr);gap:20px 40px;align-items:center;font-family:inherit;text-align:left}'
+		$s = WHM_Settings::all();
+		// Defaults from Brand settings, at zero specificity so any theme rule on .whm-su overrides them.
+		$css = ':where(.whm-su){--whm-su-bg:' . esc_attr( $s['color_page'] ) . ';--whm-su-text:' . esc_attr( $s['color_text'] ) . ';--whm-su-heading:' . esc_attr( $s['color_heading'] ) . ';--whm-su-accent:' . esc_attr( $s['color_accent'] ) . ';--whm-su-muted:' . esc_attr( $s['color_muted'] ) . '}'
+			. '.whm-su{box-sizing:border-box;background:var(--whm-su-bg);color:var(--whm-su-text);border-top:2px solid var(--whm-su-accent);border-bottom:1px solid rgba(0,0,0,.08);padding:26px 36px;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.25fr);gap:20px 40px;align-items:center;font-family:inherit;text-align:left}'
 			. '.whm-su *{box-sizing:border-box}'
 			. '.whm-su__intro{display:flex;gap:18px;align-items:center}'
 			. '.whm-su__icon{flex:none;color:var(--whm-su-icon,var(--whm-su-accent))}'
@@ -141,7 +142,7 @@ class WHM_Signup {
 			. 'if(!em.value||!em.checkValidity()){em.setAttribute("aria-invalid","true");show("That email doesn\'t look quite right. Please check it.");em.focus();return;}'
 			. 'if(!cb.checked){show("Please tick the box so we know you\'re happy to hear from us.");cb.focus();return;}'
 			. 'show("");btn.disabled=true;var d=new FormData(f);d.append("ajax","1");'
-			. 'fetch(f.action,{method:"POST",body:d,credentials:"same-origin"}).then(function(r){return r.json();}).then(function(r){btn.disabled=false;'
+			. 'fetch(f.getAttribute("action"),{method:"POST",body:d,credentials:"same-origin"}).then(function(r){return r.json();}).then(function(r){btn.disabled=false;'
 			. 'if(r&&r.ok){done.innerHTML=r.html;done.hidden=false;f.hidden=true;done.focus();}else{show(r&&r.message?r.message:"Sorry, something went wrong. Please try again.");}'
 			. '}).catch(function(){btn.disabled=false;show("Sorry, something went wrong. Please try again.");});});});})();';
 
@@ -157,6 +158,13 @@ class WHM_Signup {
 	}
 
 	/* ---------------------------------------------------------------- Submit */
+
+	public static function maybe_submit() {
+		// phpcs:ignore WordPress.Security.NonceVerification
+		if ( isset( $_GET['whm'] ) && 'signup' === $_GET['whm'] && isset( $_POST['action'] ) && self::ACTION === $_POST['action'] ) {
+			self::submit();
+		}
+	}
 
 	public static function submit() {
 		$ajax = ! empty( $_POST['ajax'] ); // phpcs:ignore WordPress.Security.NonceVerification -- public form on cached pages; see class notes.

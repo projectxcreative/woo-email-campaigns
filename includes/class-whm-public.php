@@ -74,9 +74,6 @@ class WHM_Public {
 	}
 
 	private static function page( $state, $contact ) {
-		$s     = WHM_Settings::all();
-		$logo  = WHM_Settings::logo_url();
-		$font  = WHM_Renderer::font_stack();
 		$email = $contact ? $contact->email : '';
 
 		switch ( $state ) {
@@ -100,7 +97,18 @@ class WHM_Public {
 					. '<form method="post"><input type="hidden" name="whm_action" value="unsubscribe"><button type="submit" class="b">Unsubscribe</button></form>';
 		}
 
-		status_header( 'invalid' === $state ? 404 : 200 );
+		self::simple_page( $title, $body, 'invalid' === $state ? 404 : 200 );
+	}
+
+	/**
+	 * A small branded page (logo, card with a heading and body HTML, link back). Body HTML must be escaped by the caller.
+	 */
+	public static function simple_page( $title, $body, $code = 200, $back = '' ) {
+		$s    = WHM_Settings::all();
+		$logo = WHM_Settings::logo_url();
+		$font = WHM_Renderer::font_stack();
+		$back = $back ? $back : home_url( '/' );
+		status_header( $code );
 		header( 'Content-Type: text/html; charset=utf-8' );
 		header( 'X-Robots-Tag: noindex, nofollow' );
 		echo '<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>' . esc_html( $title . ' | ' . $s['brand_name'] ) . '</title>'
@@ -111,7 +119,7 @@ class WHM_Public {
 			. '.b{font:inherit;cursor:pointer;background:transparent;border:1px solid ' . esc_attr( $s['color_accent'] ) . ';color:' . esc_attr( $s['color_text'] ) . ';border-radius:3px;padding:15px 24px;margin-top:8px}'
 			. '.b:hover,.b:focus{background:' . esc_attr( $s['color_accent'] ) . ';color:#fff}a{color:' . esc_attr( $s['color_text'] ) . '}img{max-width:100%;height:auto}</style></head><body><div class="w">'
 			. ( $logo ? '<p><a href="' . esc_url( home_url( '/' ) ) . '"><img src="' . esc_url( $logo ) . '" width="' . (int) $s['logo_width'] . '" alt="' . esc_attr( $s['brand_name'] ) . '"></a></p>' : '' )
-			. '<div class="c"><h1>' . esc_html( $title ) . '</h1>' . $body . '</div>'
-			. '<p><a href="' . esc_url( home_url( '/' ) ) . '">Back to the shop</a></p></div></body></html>';
+			. '<div class="c"><h1>' . esc_html( $title ) . '</h1>' . $body . '</div>' // phpcs:ignore WordPress.Security.EscapeOutput -- escaped by callers.
+			. '<p><a href="' . esc_url( $back ) . '">Back to the shop</a></p></div></body></html>';
 	}
 }

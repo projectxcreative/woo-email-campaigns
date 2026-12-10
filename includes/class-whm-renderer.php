@@ -273,7 +273,7 @@ li{margin:0 0 6px;}
 <tr><td class="whm-pad" style="background:' . $card . ';padding:40px 48px;font-family:' . $font . ';font-size:16px;line-height:1.6;color:' . $text . ';">' . $body . '</td></tr>
 <tr><td class="whm-pad" align="center" style="padding:28px 48px 8px;font-family:' . $font . ';font-size:13px;line-height:1.6;color:' . $muted . ';">
 ' . $note . '<p style="margin:0 0 12px;">' . $address . '</p>
-<p style="margin:0 0 12px;">' . esc_html( $why ) . '<br><a href="' . $unsub . '" style="color:' . $muted . ';text-decoration:underline;">Unsubscribe</a></p>
+' . ( isset( $meta['footer_text'] ) ? '<p style="margin:0 0 12px;">' . esc_html( $meta['footer_text'] ) . '</p>' : '<p style="margin:0 0 12px;">' . esc_html( $why ) . '<br><a href="' . $unsub . '" style="color:' . $muted . ';text-decoration:underline;">Unsubscribe</a></p>' ) . '
 </td></tr>
 </table>
 </td></tr>

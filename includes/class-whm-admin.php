@@ -1145,6 +1145,17 @@ class WHM_Admin {
 		$field( 'opt_out_label', 'Opt-out wording', 'text', 'Shown at checkout when the box type is opt-out.' );
 		echo '</table>';
 
+		echo '<h2>Sign-up form</h2>';
+		echo '<p class="description">Add <code>[shop_email_signup]</code> to any page, for example with Elementor\'s Shortcode widget. Optional settings: <code>heading=""</code>, <code>text=""</code>, <code>button=""</code>, <code>consent=""</code>, <code>name="yes"</code> (adds a first name box), <code>source="shop"</code> (stored with the consent record), <code>icon="no"</code>. Colours come from Brand above; a theme can override the <code>--whm-su-*</code> CSS variables.</p>';
+		echo '<table class="form-table" role="presentation">';
+		$field( 'signup_heading', 'Heading' );
+		$field( 'signup_text', 'Text' );
+		$field( 'signup_button', 'Button' );
+		$field( 'signup_consent', 'Consent wording', 'text', 'Next to the required tick box, followed by a link to your privacy policy. This exact wording is stored with each person\'s consent record.' );
+		$field( 'signup_privacy_url', 'Privacy policy link', 'url', 'Leave blank to use the WordPress privacy policy page.' );
+		$field( 'signup_double_opt_in', 'Double opt-in', 'checkbox', 'Send a confirmation email and only add people once they click its link (recommended).' );
+		echo '</table>';
+
 		echo '<h2>Reporting</h2><table class="form-table" role="presentation">';
 		$field( 'click_tracking', 'Click tracking', 'checkbox', 'Count who clicks which links. Links go through your site for a moment before opening, so they still work if you turn this off later.' );
 		$field( 'utm_tags', 'Google Analytics tags', 'checkbox', 'Add utm_source=newsletter, utm_medium=email and the campaign name to links to your shop, so Google Analytics shows visits and sales from each email.' );

@@ -2,7 +2,7 @@
 /**
  * Plugin Name:       Shop Email Campaigns
  * Description:       Design branded marketing emails, build customer segments from WooCommerce order history, save templates and send in batches through wp_mail. Includes unsubscribe handling and consent records for UK GDPR / PECR.
- * Version:           1.5.0
+ * Version:           1.6.0
  * Author:            Project X Creative
  * Author URI:        https://projectxcreative.com
  * Requires at least: 6.4
@@ -14,7 +14,7 @@
 
 defined( 'ABSPATH' ) || exit;
 
-define( 'WHM_VERSION', '1.5.0' );
+define( 'WHM_VERSION', '1.6.0' );
 define( 'WHM_FILE', __FILE__ );
 define( 'WHM_DIR', plugin_dir_path( __FILE__ ) );
 define( 'WHM_URL', plugin_dir_url( __FILE__ ) );
@@ -29,6 +29,7 @@ require_once WHM_DIR . 'includes/class-whm-sender.php';
 require_once WHM_DIR . 'includes/class-whm-tracking.php';
 require_once WHM_DIR . 'includes/class-whm-public.php';
 require_once WHM_DIR . 'includes/class-whm-consent.php';
+require_once WHM_DIR . 'includes/class-whm-signup.php';
 require_once WHM_DIR . 'includes/class-whm-privacy.php';
 require_once WHM_DIR . 'includes/class-whm-admin.php';
 
@@ -57,6 +58,7 @@ function whm_boot() {
 	WHM_Tracking::init();
 	WHM_Public::init();
 	WHM_Consent::init();
+	WHM_Signup::init();
 	WHM_Privacy::init();
 	if ( is_admin() ) {
 		WHM_Admin::init();

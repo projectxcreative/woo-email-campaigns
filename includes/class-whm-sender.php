@@ -10,6 +10,12 @@ class WHM_Sender {
 
 	private static $last_error = '';
 
+	/** Seconds before a cut-off batch is picked up again. Longer than the batch lock (5 minutes). */
+	const WATCHDOG_DELAY = 420;
+
+	/** Queue error for someone whose send was interrupted, so it may or may not have gone. */
+	const INTERRUPTED_ERROR = 'Interrupted while sending (may already have been delivered)';
+
 	public static function init() {
 		add_action( 'whm_start_campaign', array( __CLASS__, 'start_now' ) );
 		add_action( 'whm_process_batch', array( __CLASS__, 'process_batch' ) );
@@ -130,7 +136,24 @@ class WHM_Sender {
 		}
 		set_transient( $lock, 1, 5 * MINUTE_IN_SECONDS );
 
+		// Safety net: if this request is killed part way (server time limit, a mail call that hangs),
+		// this follow-up batch picks the campaign up again once the lock has expired. A batch that
+		// finishes normally replaces it with the usual next batch below.
+		as_schedule_single_action( time() + self::WATCHDOG_DELAY, 'whm_process_batch', array( $campaign_id ), 'whm' );
+
 		$q     = WHM_Install::queue_table();
+
+		// Anyone left marked 'sending' was being sent to when an earlier batch was cut off. We can't
+		// tell whether their email went, so don't send it again automatically: mark it failed with a
+		// clear reason. "Retry failed" can still re-send it on purpose.
+		$wpdb->query(
+			$wpdb->prepare(
+				"UPDATE {$q} SET status = 'failed', error = %s WHERE campaign_id = %d AND status = 'sending'",
+				self::INTERRUPTED_ERROR,
+				$campaign_id
+			)
+		);
+
 		$size  = (int) WHM_Settings::get( 'batch_size' );
 		$rows  = $wpdb->get_results( $wpdb->prepare( "SELECT * FROM {$q} WHERE campaign_id = %d AND status = 'pending' ORDER BY id ASC LIMIT %d", $campaign_id, $size ) );
 		$data  = self::campaign_data( $campaign_id );
@@ -148,11 +171,12 @@ class WHM_Sender {
 				$wpdb->update( $q, array( 'status' => 'skipped', 'error' => 'No longer subscribed' ), array( 'id' => $row->id ) );
 				continue;
 			}
+			$wpdb->update( $q, array( 'status' => 'sending' ), array( 'id' => $row->id ) );
 			$sent = self::send_one( $data, $contact, $campaign_id );
 			if ( ! $sent && self::is_limit_error( self::$last_error ) ) {
 				// The mail service is refusing because of a sending limit (per hour, per day or per month).
 				// Leave this person waiting with their attempts untouched and try again later.
-				$wpdb->update( $q, array( 'error' => self::$last_error ), array( 'id' => $row->id ) );
+				$wpdb->update( $q, array( 'status' => 'pending', 'error' => self::$last_error ), array( 'id' => $row->id ) );
 				$throttled = true;
 				break;
 			}
@@ -184,6 +208,9 @@ class WHM_Sender {
 		}
 
 		delete_transient( $lock );
+
+		// The batch finished, so the safety net isn't needed; the right follow-up is scheduled below.
+		as_unschedule_all_actions( 'whm_process_batch', array( $campaign_id ), 'whm' );
 
 		if ( $throttled ) {
 			$wait = (int) apply_filters( 'whm_limit_backoff', 30 * MINUTE_IN_SECONDS, $campaign_id, self::$last_error );

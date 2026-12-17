@@ -61,7 +61,7 @@ Existing customers are pulled in from past orders in the background on activatio
 
 ## How it sends
 
-When you press send, the plugin freezes the audience into a queue and sends `batch size` emails every `batch interval` seconds using Action Scheduler (which runs on WP-Cron). Each recipient is re-checked just before their email goes out, so anyone who unsubscribes mid-send is skipped. Progress shows on the Campaigns page.
+When you press send, the plugin freezes the audience into a queue and sends `batch size` emails every `batch interval` seconds using Action Scheduler (which runs on WP-Cron). Each recipient is re-checked just before their email goes out, so anyone who unsubscribes mid-send is skipped. Progress shows on the Campaigns page. If a batch is cut off part way (a server time limit or a mail call that hangs), the campaign carries on by itself about seven minutes later. The person who was being sent to at that moment is marked failed ("Interrupted while sending") rather than sent again, because they may already have it; use Retry failed if you want to re-send to them.
 
 For reliable timing on low-traffic sites, trigger WP-Cron from a real cron job.
 

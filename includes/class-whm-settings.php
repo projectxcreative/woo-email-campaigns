@@ -64,6 +64,17 @@ class WHM_Settings {
 				'checkout_mode'   => 'opt_in',
 				'opt_out_label'   => 'Tick this box if you\'d rather not get our occasional news and offers by email.',
 				'account_opt_in'  => 0,
+				// Sign-up form ([shop_email_signup] shortcode).
+				'signup_heading'       => 'Never miss an offer',
+				'signup_text'          => 'New products and offers by email, now and then.',
+				'signup_button'        => 'Sign me up',
+				'signup_consent'       => 'Yes, email me news and offers. Unsubscribe any time.',
+				'signup_privacy_url'   => '',
+				'signup_double_opt_in' => 1,
+				'signup_coupon'          => 0,  // Give each new sign-up their own coupon.
+				'signup_coupon_template' => 0,  // Coupon ID whose discount and exclusions are copied.
+				'signup_coupon_days'     => 7,
+				'signup_coupon_prefix'   => 'WELCOME',
 			)
 		);
 	}
@@ -89,7 +100,7 @@ class WHM_Settings {
 		$current = self::all();
 		$clean   = $current;
 
-		$text_keys = array( 'brand_name', 'font_family', 'from_name', 'opt_in_label', 'opt_out_label', 'footer_note', 'signoff' );
+		$text_keys = array( 'brand_name', 'font_family', 'from_name', 'opt_in_label', 'opt_out_label', 'footer_note', 'signoff', 'signup_heading', 'signup_text', 'signup_button', 'signup_consent' );
 		foreach ( $text_keys as $k ) {
 			if ( isset( $input[ $k ] ) ) {
 				$clean[ $k ] = sanitize_text_field( wp_unslash( $input[ $k ] ) );
@@ -97,6 +108,18 @@ class WHM_Settings {
 		}
 		if ( isset( $input['footer_address'] ) ) {
 			$clean['footer_address'] = sanitize_textarea_field( wp_unslash( $input['footer_address'] ) );
+		}
+		if ( isset( $input['signup_coupon_template'] ) ) {
+			$clean['signup_coupon_template'] = absint( $input['signup_coupon_template'] );
+		}
+		if ( isset( $input['signup_coupon_days'] ) ) {
+			$clean['signup_coupon_days'] = max( 1, min( 90, absint( $input['signup_coupon_days'] ) ) );
+		}
+		if ( isset( $input['signup_coupon_prefix'] ) ) {
+			$clean['signup_coupon_prefix'] = strtoupper( substr( preg_replace( '/[^A-Za-z0-9]/', '', (string) $input['signup_coupon_prefix'] ), 0, 12 ) );
+		}
+		if ( isset( $input['signup_privacy_url'] ) ) {
+			$clean['signup_privacy_url'] = esc_url_raw( wp_unslash( $input['signup_privacy_url'] ) );
 		}
 		foreach ( array( 'from_email', 'reply_to' ) as $k ) {
 			if ( isset( $input[ $k ] ) ) {
@@ -132,7 +155,7 @@ class WHM_Settings {
 		// Tick boxes: an unticked box is missing from a submitted form, so only switch one off when
 		// the whole Settings form was sent (or the key is given), never on a partial save.
 		$full_form = ! empty( $input['_form'] );
-		foreach ( array( 'live_sending', 'soft_opt_in', 'checkout_opt_in', 'account_opt_in', 'click_tracking', 'utm_tags' ) as $k ) {
+		foreach ( array( 'live_sending', 'soft_opt_in', 'checkout_opt_in', 'account_opt_in', 'click_tracking', 'utm_tags', 'signup_double_opt_in', 'signup_coupon' ) as $k ) {
 			if ( $full_form || array_key_exists( $k, $input ) ) {
 				$clean[ $k ] = empty( $input[ $k ] ) ? 0 : 1;
 			}

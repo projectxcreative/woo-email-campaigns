@@ -337,8 +337,9 @@ class WHM_Signup {
 	}
 
 	/**
-	 * ?whm=confirm link. GET shows a page with one button that confirms by POST, so link
-	 * scanners in mail systems, which open links but don't press buttons, can't sign anyone up.
+	 * ?whm=confirm link. GET shows a page that confirms by POST, submitting itself with JavaScript
+	 * (button as a fallback). Plain link scanners in mail systems fetch the link without running
+	 * scripts, so they can't sign anyone up.
 	 */
 	public static function confirm() {
 		if ( empty( $_GET['whm'] ) || 'confirm' !== $_GET['whm'] ) { // phpcs:ignore WordPress.Security.NonceVerification
@@ -367,7 +368,8 @@ class WHM_Signup {
 		} else {
 			WHM_Public::simple_page(
 				'Confirm your sign-up',
-				'<form method="post"><p>Tap below to add <strong>' . esc_html( $p['e'] ) . '</strong> to our email list.</p><button type="submit" class="b">Yes, sign me up</button></form>',
+				'<form method="post" id="whm-c"><p>Confirming <strong>' . esc_html( $p['e'] ) . '</strong>...</p><noscript><p>Tap below to join our email list.</p></noscript><button type="submit" class="b">Yes, sign me up</button></form>'
+				. '<script>setTimeout(function(){document.getElementById("whm-c").submit();},600);</script>',
 				200,
 				$back
 			);

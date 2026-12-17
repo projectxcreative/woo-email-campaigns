@@ -95,7 +95,7 @@ class WHM_Signup {
 	private static function message( $code ) {
 		switch ( $code ) {
 			case 'sent':
-				return '<p class="whm-su__h">Nearly there!</p><p class="whm-su__p">We\'ve sent you an email. Tap the button in it to confirm and you\'re on the list. Can\'t see it? Check your spam or promotions folder.</p>';
+				return '<p class="whm-su__h">Nearly there!</p><p class="whm-su__p">We\'ve sent you an email. Tap the button in it to confirm and you\'re on the list' . ( WHM_Settings::get( 'signup_coupon' ) ? ', and we\'ll send your welcome code' : '' ) . '. Can\'t see it? Check your spam or promotions folder.</p>';
 			case 'joined':
 				return '<p class="whm-su__h">You\'re on the list</p><p class="whm-su__p">Thanks for signing up. We\'ll be in touch.</p>';
 			case 'already':
@@ -237,6 +237,7 @@ class WHM_Signup {
 
 		if ( ! WHM_Settings::get( 'signup_double_opt_in' ) ) {
 			self::subscribe( $email, $first, $source, $page, 'Ticked on the sign-up form' );
+			self::welcome_coupon( $email, $first );
 			return array(
 				'ok'   => true,
 				'code' => 'joined',
@@ -265,6 +266,150 @@ class WHM_Signup {
 				'consent_ip'   => WHM_Contacts::ip(),
 			)
 		);
+	}
+
+	/* -------------------------------------------------------- Welcome coupon */
+
+	/**
+	 * Copies the discount and exclusions of the coupon chosen in Settings into a new coupon that
+	 * only this address can use, once, for a set number of days. One per address, ever: someone
+	 * who unsubscribes and signs up again gets their old code back (if still valid), not a new one.
+	 * Emails the code too. Returns the code, or ''.
+	 */
+	public static function welcome_coupon( $email, $first = '' ) {
+		$s = WHM_Settings::all();
+		if ( empty( $s['signup_coupon'] ) || ! class_exists( 'WC_Coupon' ) ) {
+			return '';
+		}
+		$email = strtolower( trim( $email ) );
+		if ( self::coupon_post_for( $email ) ) {
+			return self::existing_coupon( $email );
+		}
+		$template = new WC_Coupon( absint( $s['signup_coupon_template'] ) );
+		if ( ! $template->get_id() ) {
+			return '';
+		}
+		$days = max( 1, min( 90, absint( $s['signup_coupon_days'] ) ) );
+		$code = strtoupper( sanitize_key( $s['signup_coupon_prefix'] ) ) . '-' . strtoupper( wp_generate_password( 6, false, false ) );
+		$c    = new WC_Coupon();
+		$c->set_code( $code );
+		$c->set_description( 'Sign-up welcome coupon for ' . $email . ' (copied from coupon #' . $template->get_id() . ').' );
+		$c->set_discount_type( $template->get_discount_type() );
+		$c->set_amount( $template->get_amount() );
+		$c->set_individual_use( $template->get_individual_use() );
+		$c->set_product_ids( $template->get_product_ids() );
+		$c->set_excluded_product_ids( $template->get_excluded_product_ids() );
+		$c->set_product_categories( $template->get_product_categories() );
+		$c->set_excluded_product_categories( $template->get_excluded_product_categories() );
+		$c->set_exclude_sale_items( $template->get_exclude_sale_items() );
+		$c->set_minimum_amount( $template->get_minimum_amount() );
+		$c->set_maximum_amount( $template->get_maximum_amount() );
+		$c->set_free_shipping( $template->get_free_shipping() );
+		$c->set_email_restrictions( array( $email ) );
+		$c->set_usage_limit( 1 );
+		$c->set_usage_limit_per_user( 1 );
+		$c->set_date_expires( time() + $days * DAY_IN_SECONDS );
+		$c->update_meta_data( '_whm_signup_for', $email );
+		$id = $c->save();
+		if ( ! $id ) {
+			return '';
+		}
+		self::send_coupon_email( $email, $first, $code, $days, $template );
+		return $code;
+	}
+
+	private static function coupon_post_for( $email ) {
+		$ids = get_posts(
+			array(
+				'post_type'      => 'shop_coupon',
+				'post_status'    => 'any',
+				'posts_per_page' => 1,
+				'fields'         => 'ids',
+				'meta_key'       => '_whm_signup_for', // phpcs:ignore WordPress.DB.SlowDBQuery
+				'meta_value'     => strtolower( trim( $email ) ), // phpcs:ignore WordPress.DB.SlowDBQuery
+			)
+		);
+		return $ids ? (int) $ids[0] : 0;
+	}
+
+	/** Code of this address's earlier welcome coupon if it can still be used, else ''. */
+	public static function existing_coupon( $email ) {
+		$id = self::coupon_post_for( $email );
+		if ( ! $id || 'publish' !== get_post_status( $id ) ) {
+			return '';
+		}
+		$c       = new WC_Coupon( $id );
+		$expires = $c->get_date_expires();
+		if ( $c->get_usage_count() >= max( 1, $c->get_usage_limit() ) || ( $expires && $expires->getTimestamp() < time() ) ) {
+			return '';
+		}
+		return strtoupper( $c->get_code() );
+	}
+
+	/** Human text like "10% off" for a coupon. */
+	private static function discount_text( WC_Coupon $c ) {
+		$amount = wc_format_decimal( $c->get_amount(), wc_get_price_decimals(), true );
+		return 'percent' === $c->get_discount_type()
+			? $amount . '% off'
+			: wp_strip_all_tags( html_entity_decode( wc_price( $c->get_amount() ), ENT_QUOTES, 'UTF-8' ) ) . ' off';
+	}
+
+	private static function coupon_html( $code ) {
+		$c       = new WC_Coupon( $code );
+		$expires = $c->get_date_expires();
+		return '<p>Here\'s your welcome code for <strong>' . esc_html( self::discount_text( $c ) ) . '</strong>:</p>'
+			. '<p style="font-size:26px;font-weight:600;letter-spacing:3px;border:1px dashed currentColor;border-radius:8px;padding:14px;margin:0 0 12px">' . esc_html( strtoupper( $c->get_code() ) ) . '</p>'
+			. '<p>Use it at checkout' . ( $expires ? ' by <strong>' . esc_html( wp_date( 'l j F', $expires->getTimestamp() ) ) . '</strong>' : '' ) . '. We\'ve emailed it to you too.</p>'
+			. '<p><a class="b" style="display:inline-block;text-decoration:none" href="' . esc_url( function_exists( 'wc_get_page_permalink' ) ? wc_get_page_permalink( 'shop' ) : home_url( '/' ) ) . '">Start shopping</a></p>';
+	}
+
+	private static function send_coupon_email( $email, $first, $code, $days, WC_Coupon $template ) {
+		$s       = WHM_Settings::all();
+		$off     = self::discount_text( $template );
+		$expires = wp_date( 'l j F', time() + $days * DAY_IN_SECONDS );
+		$contact = WHM_Contacts::get_by_email( $email );
+		$hello   = $first ? 'Hi ' . esc_html( $first ) . ',' : 'Hi there,';
+		$blocks  = array(
+			array(
+				'type'  => 'heading',
+				'text'  => 'Welcome! Here\'s ' . $off . ' your next order',
+				'size'  => 'large',
+				'align' => 'left',
+			),
+			array(
+				'type'  => 'text',
+				'html'  => '<p>' . $hello . '</p><p>Thanks for joining our email list. As a welcome, here\'s ' . esc_html( $off ) . ' your next order. Just enter the code at checkout.</p>',
+				'align' => 'left',
+			),
+			array(
+				'type'  => 'coupon',
+				'title' => 'Your code',
+				'code'  => $code,
+				'note'  => 'Valid until ' . $expires . '. One use, for this email address.',
+			),
+			array(
+				'type'  => 'button',
+				'label' => 'Start shopping',
+				'url'   => '{shop_url}',
+				'align' => 'left',
+				'style' => 'filled',
+			),
+			array(
+				'type' => 'signoff',
+				'text' => WHM_Settings::signoff(),
+			),
+		);
+		$blocks  = WHM_Renderer::sanitize_blocks( $blocks );
+		$data    = array(
+			'subject'   => (string) apply_filters( 'whm_signup_coupon_subject', 'Your ' . $off . ' welcome code' ),
+			'preheader' => 'Use it by ' . $expires . '.',
+			'blocks'    => $blocks,
+		);
+		if ( ! $contact ) {
+			return false;
+		}
+		// Through the normal sender, so it carries the unsubscribe link and headers. Not tracked as a campaign.
+		return WHM_Sender::send_one( $data, $contact, 0 );
 	}
 
 	/* ---------------------------------------------------------- Confirmation */
@@ -361,10 +506,18 @@ class WHM_Signup {
 			WHM_Public::simple_page( 'This link has expired', '<p>Confirmation links last ' . self::LINK_DAYS . ' days. Please sign up again and we\'ll send a fresh one.</p>', 410, $back );
 		} elseif ( 'POST' === $method ) {
 			$contact = WHM_Contacts::get_by_email( $p['e'] );
+			$code    = '';
 			if ( ! $contact || 'subscribed' !== $contact->status ) {
 				self::subscribe( $p['e'], sanitize_text_field( $p['n'] ), sanitize_key( $p['src'] ), esc_url_raw( $p['pg'] ), 'Ticked on the sign-up form and confirmed by email link' );
+				$code = self::welcome_coupon( $p['e'], sanitize_text_field( $p['n'] ) );
+			} else {
+				$code = self::existing_coupon( $p['e'] );
 			}
-			WHM_Public::simple_page( 'You\'re on the list', '<p>Thanks for confirming, <strong>' . esc_html( $p['e'] ) . '</strong>. We\'ll be in touch with news and offers. You can unsubscribe from any of our emails.</p>', 200, $back );
+			$body = '<p>Thanks for confirming, <strong>' . esc_html( $p['e'] ) . '</strong>. We\'ll be in touch with news and offers. You can unsubscribe from any of our emails.</p>';
+			if ( $code ) {
+				$body = self::coupon_html( $code ) . $body;
+			}
+			WHM_Public::simple_page( 'You\'re on the list', $body, 200, $back );
 		} else {
 			WHM_Public::simple_page(
 				'Confirm your sign-up',

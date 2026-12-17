@@ -1154,6 +1154,10 @@ class WHM_Admin {
 		$field( 'signup_consent', 'Consent wording', 'text', 'Next to the required tick box, followed by a link to your privacy policy. This exact wording is stored with each person\'s consent record.' );
 		$field( 'signup_privacy_url', 'Privacy policy link', 'url', 'Leave blank to use the WordPress privacy policy page.' );
 		$field( 'signup_double_opt_in', 'Double opt-in', 'checkbox', 'Send a confirmation email and only add people once they click its link (recommended).' );
+		$field( 'signup_coupon', 'Welcome coupon', 'checkbox', 'Give each new sign-up their own one-use coupon, shown after they confirm and emailed to them. One per email address, ever.' );
+		$field( 'signup_coupon_template', 'Copy settings from coupon ID', 'number', 'Make a normal coupon under Marketing > Coupons with the discount and exclusions you want (it can be expired so nobody uses it directly), and put its ID here. Each welcome coupon copies its discount, product and category rules, minimum spend and individual-use setting.' );
+		$field( 'signup_coupon_days', 'Valid for (days)', 'number' );
+		$field( 'signup_coupon_prefix', 'Code starts with', 'text', 'For example WELCOME gives codes like WELCOME-K7Q2MX.' );
 		echo '</table>';
 
 		echo '<h2>Reporting</h2><table class="form-table" role="presentation">';
